@@ -4,20 +4,25 @@
 <meta charset="UTF-8" />
 <style>
   :root {
-    --bg: #11131a;
-    --surface: rgba(20, 22, 31, 0.88);
+    --bg: #0f1118;
+    --bar-bg: #0b0d13;
+    --surface: rgba(24, 27, 38, 0.88);
+    --surface-hover: rgba(36, 40, 56, 0.95);
     --text: #f3f5fa;
+    --muted: rgba(243, 245, 250, 0.65);
     --accent-1: #ff6b9d;
     --accent-2: #7c5cff;
     --contour-width: 1px;
     --contour-speed: 12s;
     --shape-radius: 10px;
-    --bg-dim: 0.45;
-    --wallpaper: linear-gradient(135deg, #2b1055, #7597de);
+    --bg-dim: 0.42;
+    --ui-scale: 1;
+    --wallpaper: radial-gradient(circle at 20% 20%, #3a1c71, #1e1338 55%, #0f1118 100%);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; user-select: none; }
   body { background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
 
+  /* Формы элементов (Детали) */
   body[data-shape="straight"] { --shape-radius: 2px; }
   body[data-shape="soft"]     { --shape-radius: 10px; }
   body[data-shape="capsule"]  { --shape-radius: 999px; }
@@ -25,7 +30,8 @@
   body[data-shape="arch"]     { --shape-radius: 16px 16px 4px 4px; }
   body[data-shape="shield"]   { --shape-radius: 4px 4px 16px 16px; }
 
-  .contoured { border: var(--contour-width) solid rgba(255,255,255,0.12); }
+  /* Контуры: Нет / Цвет / Градиент / Поток */
+  .contoured { border: var(--contour-width) solid rgba(255,255,255,0.1); transition: background-color .15s, border-color .15s; }
   body[data-contour="solid"] .contoured { border-color: var(--accent-1); }
   body[data-contour="gradient"] .contoured,
   body[data-contour="flow"] .contoured {
@@ -42,84 +48,209 @@
     50%  { background-position: 0 0, 100% 50%; }
     100% { background-position: 0 0, 0% 50%; }
   }
-  body[data-contour="flow"]:not(.anim-off):not(.window-hidden) .contoured {
+  body[data-contour="flow"]:not(.anim-off):not(.window-hidden):not(.chrome-skin) .contoured {
     animation: flowShift var(--contour-speed) ease-in-out infinite;
   }
   body.browsing .newtab .contoured { animation-play-state: paused !important; }
 
-  .topbar { height: 78px; background: #0e1017; display: flex; flex-direction: column; padding: 6px 10px; gap: 6px; z-index: 10; }
-  .tabs-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  /* Верхняя панель (Клевер по умолчанию) */
+  .topbar {
+    height: 80px; background: var(--bar-bg); display: flex; flex-direction: column;
+    padding: 6px 10px; gap: 6px; z-index: 10; border-bottom: 1px solid rgba(255,255,255,0.07);
+  }
+  .tabs-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; height: 32px; }
   .tabs-row::-webkit-scrollbar { display: none; }
   .tab {
-    padding: 5px 12px; background: var(--surface); border-radius: var(--shape-radius);
-    font-size: 12px; cursor: pointer; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 11px; background: var(--surface); border-radius: var(--shape-radius);
+    font-size: 12px; cursor: pointer; max-width: 210px; min-width: 72px; height: 28px; flex-shrink: 0;
   }
-  .tab.active { box-shadow: 0 0 10px color-mix(in srgb, var(--accent-1) 40%, transparent); font-weight: 600; }
+  .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .tab.active { box-shadow: 0 0 12px color-mix(in srgb, var(--accent-1) 35%, transparent); font-weight: 600; background: var(--surface-hover); }
   .tab.sleeping { opacity: 0.55; font-style: italic; }
+  .tab.incognito { border-color: #a855f7; }
+  .tab-close {
+    width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11px; opacity: 0.65; flex-shrink: 0;
+  }
+  .tab-close:hover { background: rgba(255,255,255,0.18); opacity: 1; }
 
-  .nav-row { display: flex; align-items: center; gap: 6px; }
+  .nav-row { display: flex; align-items: center; gap: 6px; height: 34px; }
   .btn {
     background: var(--surface); color: var(--text); border-radius: var(--shape-radius);
     padding: 5px 10px; cursor: pointer; font-size: 13px; border: 1px solid rgba(255,255,255,0.1);
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px;
   }
-  .btn:hover { filter: brightness(1.18); }
+  .btn:hover { background: var(--surface-hover); }
+  .url-wrap {
+    flex: 1; display: flex; align-items: center; gap: 8px;
+    background: var(--surface); border-radius: var(--shape-radius); padding: 0 10px; height: 32px;
+  }
+  .sec-badge { font-size: 12px; opacity: 0.85; cursor: default; }
   .url-input {
-    flex: 1; background: var(--surface); color: var(--text); padding: 6px 12px;
-    border-radius: var(--shape-radius); outline: none; font-size: 13px; user-select: text;
+    flex: 1; background: transparent; border: none; color: var(--text);
+    outline: none; font-size: 13px; user-select: text; height: 100%;
   }
 
+  /* =========================================================
+     СТИЛЬ GOOGLE CHROME (переключается в настройках)
+     ========================================================= */
+  body.chrome-skin {
+    --bg: #ffffff;
+    --bar-bg: #dee1e6;
+    --surface: #f1f3f4;
+    --surface-hover: #e8eaed;
+    --text: #202124;
+    --muted: #5f6368;
+    --wallpaper: #ffffff;
+    --bg-dim: 0;
+  }
+  body.chrome-skin.chrome-dark {
+    --bg: #202124;
+    --bar-bg: #202124;
+    --surface: #292a2d;
+    --surface-hover: #35363a;
+    --text: #e8eaed;
+    --muted: #9aa0a6;
+    --wallpaper: #202124;
+    --bg-dim: 0;
+  }
+  body.chrome-skin .topbar {
+    padding: 6px 8px 0 8px; gap: 0; border-bottom: 1px solid rgba(128,128,128,0.22);
+  }
+  body.chrome-skin .tabs-row { gap: 2px; height: 34px; align-items: flex-end; }
+  body.chrome-skin .tab {
+    border-radius: 8px 8px 0 0 !important; border: none !important; background: transparent !important;
+    box-shadow: none !important; height: 32px; max-width: 220px; color: var(--muted);
+  }
+  body.chrome-skin .tab:hover { background: rgba(128,128,128,0.14) !important; color: var(--text); }
+  body.chrome-skin .tab.active {
+    background: var(--surface) !important; color: var(--text); font-weight: 500;
+  }
+  body.chrome-skin .nav-row {
+    background: var(--surface); margin: 0 -8px; padding: 4px 10px; height: 40px;
+  }
+  body.chrome-skin .btn {
+    background: transparent !important; border: none !important; border-radius: 50% !important;
+    width: 30px; height: 30px; padding: 0; color: var(--muted);
+  }
+  body.chrome-skin .btn.pill-btn {
+    width: auto; border-radius: 16px !important; padding: 0 10px; font-size: 12px;
+  }
+  body.chrome-skin .btn:hover { background: rgba(128,128,128,0.16) !important; color: var(--text); }
+  body.chrome-skin .url-wrap {
+    background: var(--bar-bg) !important; border: none !important; border-radius: 999px !important; height: 30px;
+  }
+  body.chrome-skin .url-wrap:focus-within {
+    background: var(--bg) !important; box-shadow: 0 0 0 2px #1a73e8;
+  }
+  body.chrome-skin .brand-logo { display: none; }
+  body.chrome-skin .chrome-logo { display: block !important; font-size: 54px; font-weight: 600; letter-spacing: -1px; margin-bottom: 8px; }
+  body.chrome-skin .newtab .url-wrap {
+    max-width: 560px; width: 100%; height: 44px; background: var(--bg) !important;
+    box-shadow: 0 1px 6px rgba(32,33,36,0.22); border: 1px solid rgba(128,128,128,0.2) !important;
+  }
+  body.chrome-skin .tile {
+    background: transparent !important; border: none !important; width: 84px; height: 84px;
+    flex-direction: column; gap: 8px; border-radius: 8px !important;
+  }
+  body.chrome-skin .tile:hover { background: rgba(128,128,128,0.12) !important; }
+  body.chrome-skin .tile-icon {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--surface);
+    display: grid; place-items: center; font-weight: 700; font-size: 15px;
+  }
+
+  /* Рабочая область и боковая панель */
   .workspace { flex: 1; display: flex; position: relative; overflow: hidden; }
   .sidebar {
-    width: 52px; background: #0d0f16; border-right: 1px solid rgba(255,255,255,0.08);
+    width: 52px; background: var(--bar-bg); border-right: 1px solid rgba(128,128,128,0.16);
     display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 8px; z-index: 9;
   }
   .sidebar.hidden { display: none; }
   .pin-btn {
     width: 34px; height: 34px; border-radius: var(--shape-radius); background: var(--surface);
-    display: grid; place-items: center; cursor: pointer; font-size: 13px; font-weight: 600;
+    display: grid; place-items: center; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text);
   }
 
+  /* Стартовая страница */
   .newtab {
     flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
     background: var(--wallpaper) center/cover no-repeat;
   }
-  .newtab::before { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,var(--bg-dim)); }
-  .newtab-inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 18px; width: min(560px, 90%); }
-  .brand { font-size: 36px; font-weight: 800; letter-spacing: 2px; display: flex; align-items: center; gap: 10px; }
-  .search-box { display: flex; width: 100%; gap: 8px; }
+  .newtab::before { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,var(--bg-dim)); pointer-events: none; }
+  .newtab-inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 20px; width: min(580px, 90%); }
+  .brand-logo { font-size: 38px; font-weight: 800; letter-spacing: 2px; display: flex; align-items: center; gap: 10px; }
+  .chrome-logo { display: none; }
+  .chrome-logo span:nth-child(1) { color: #4285f4; }
+  .chrome-logo span:nth-child(2) { color: #ea4335; }
+  .chrome-logo span:nth-child(3) { color: #fbbc05; }
+  .chrome-logo span:nth-child(4) { color: #4285f4; }
+  .chrome-logo span:nth-child(5) { color: #34a853; }
+  .chrome-logo span:nth-child(6) { color: #ea4335; }
+
   .quick-links { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   .tile {
-    width: 56px; height: 56px; border-radius: var(--shape-radius); background: var(--surface);
-    display: grid; place-items: center; cursor: pointer; font-size: 12px; font-weight: 600;
+    width: 72px; height: 72px; border-radius: var(--shape-radius); background: var(--surface);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; font-size: 11px; font-weight: 600; color: var(--text);
+  }
+  .tile-icon {
+    width: 30px; height: 30px; border-radius: 8px; background: rgba(128,128,128,0.18);
+    display: grid; place-items: center; font-size: 13px; font-weight: 700;
   }
 
+  /* Виджет в углу */
   .widget-corner {
     position: absolute; left: 20px; bottom: 20px; z-index: 3;
-    background: var(--surface); padding: 12px 16px; border-radius: var(--shape-radius); min-width: 175px; max-width: 280px;
+    background: var(--surface); padding: 12px 16px; border-radius: var(--shape-radius);
+    min-width: 180px; max-width: 290px; color: var(--text);
   }
+  .widget-corner.hidden { display: none; }
   .widget-time { font-size: 28px; font-weight: 700; }
   .week-strip { display: flex; gap: 6px; font-size: 12px; }
   .week-day { padding: 4px 6px; border-radius: 6px; text-align: center; }
   .week-day.today { background: var(--accent-1); color: #fff; font-weight: 700; }
 
+  /* Боковая шторка настроек и безопасности */
   .drawer {
-    position: fixed; top: 78px; right: 0; bottom: 0; width: 340px;
-    background: #131622; border-left: 1px solid rgba(255,255,255,0.12);
+    position: fixed; top: 80px; right: 0; bottom: 0; width: 370px;
+    background: #141724; color: #f3f5fa; border-left: 1px solid rgba(255,255,255,0.12);
     padding: 16px; overflow-y: auto; z-index: 30; display: none; flex-direction: column; gap: 14px;
   }
   .drawer.open { display: flex; }
-  .section-title { font-size: 12px; text-transform: uppercase; opacity: 0.7; margin-bottom: 4px; }
+  .drawer-tabs { display: flex; gap: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px; }
+  .dtab {
+    flex: 1; padding: 6px; border-radius: 8px; background: #1e2235; color: #cfd5e6;
+    border: none; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .dtab.active { background: var(--accent-2); color: #fff; }
+  .dpage { display: none; flex-direction: column; gap: 12px; }
+  .dpage.active { display: flex; }
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; opacity: 0.65; margin-bottom: 4px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .drawer .btn { background: #22263a; color: #f3f5fa; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; width: auto; height: 30px; padding: 0 10px; }
+  .drawer .btn:hover { background: #2d334d; }
+  .drawer .btn.danger { background: #5c1d28; border-color: #9f2d40; }
   input[type="range"] { width: 140px; }
-  textarea, select { background: #1c2030; color: var(--text); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px; width: 100%; }
+  textarea, select, input[type="number"] {
+    background: #1c2032; color: #f3f5fa; border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; padding: 6px 8px; font-size: 13px;
+  }
+  textarea, select { width: 100%; }
 
+  /* Приветствие и тост-уведомление */
   #splash {
     position: fixed; inset: 0; z-index: 100; display: none; place-items: center;
-    background: var(--wallpaper) center/cover no-repeat; transition: opacity .5s ease;
+    background: var(--wallpaper) center/cover no-repeat; transition: opacity .45s ease;
   }
-  #splash::before { content: ""; position: absolute; inset: 0; background: rgba(10,12,20,0.65); backdrop-filter: blur(8px); }
-  .splash-content { position: relative; z-index: 2; text-align: center; }
+  #splash::before { content: ""; position: absolute; inset: 0; background: rgba(10,12,20,0.68); backdrop-filter: blur(8px); }
+  .splash-content { position: relative; z-index: 2; text-align: center; color: #fff; }
+  #toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 90; background: #1e2235; color: #fff;
+    padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15);
+    font-size: 13px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+  }
 </style>
 </head>
 <body data-contour="flow" data-shape="soft">
@@ -127,22 +258,28 @@
 <div id="splash">
   <div class="splash-content">
     <div style="font-size:48px;">🍀</div>
-    <h1 style="font-size:32px;margin:8px 0;">Клевер</h1>
-    <p id="splashGreeting" style="opacity:0.8;"></p>
+    <h1 style="font-size:32px;margin:8px 0;">Клевер 3.0</h1>
+    <p id="splashGreeting" style="opacity:0.85;"></p>
   </div>
 </div>
+
+<div id="toast"></div>
 
 <div class="topbar">
   <div class="tabs-row" id="tabsRow"></div>
   <div class="nav-row">
     <button class="btn contoured" title="Боковая панель" onclick="send({cmd:'toggle_sidebar'})">☰</button>
-    <button class="btn contoured" onclick="send({cmd:'go_back'})">←</button>
-    <button class="btn contoured" onclick="send({cmd:'go_forward'})">→</button>
-    <button class="btn contoured" onclick="send({cmd:'reload'})">↻</button>
-    <input id="urlInput" class="url-input contoured" placeholder="Поиск в интернете или адрес сайта" />
-    <button class="btn contoured" id="adblockBtn" onclick="toggleDrawer('adblockDrawer')">🛡️</button>
-    <button class="btn contoured" id="modeBtn" onclick="toggleMode()">Game</button>
-    <button class="btn contoured" onclick="toggleDrawer('themeDrawer')">⚙ Настроить</button>
+    <button class="btn contoured" title="Назад" onclick="send({cmd:'go_back'})">←</button>
+    <button class="btn contoured" title="Вперёд" onclick="send({cmd:'go_forward'})">→</button>
+    <button class="btn contoured" title="Обновить" onclick="send({cmd:'reload'})">↻</button>
+    <div class="url-wrap contoured">
+      <span class="sec-badge" id="secBadge" title="Статус соединения">🏠</span>
+      <input id="urlInput" class="url-input" placeholder="Введите поисковый запрос или веб-адрес" />
+    </div>
+    <button class="btn contoured pill-btn" title="Новая вкладка Инкогнито (Ctrl+Shift+N)" onclick="send({cmd:'new_tab', url:null, incognito:true})">🕵️</button>
+    <button class="btn contoured pill-btn" id="adblockBtn" title="Защита и блокировка рекламы" onclick="openSettingsTab('security')">🛡️</button>
+    <button class="btn contoured pill-btn" id="modeBtn" onclick="toggleMode()">Game</button>
+    <button class="btn contoured pill-btn" onclick="openSettingsTab('design')">⚙ Настройки</button>
   </div>
 </div>
 
@@ -150,10 +287,12 @@
   <aside class="sidebar" id="sidebar"></aside>
   <main class="newtab">
     <div class="newtab-inner">
-      <div class="brand">🍀 КЛЕВЕР</div>
-      <div class="search-box">
-        <input id="homeSearch" class="url-input contoured" placeholder="Поиск в интернете или адрес сайта..." />
-        <button class="btn contoured" onclick="navigateFromHome()">🔍</button>
+      <div class="brand-logo">🍀 КЛЕВЕР</div>
+      <div class="chrome-logo"><span>G</span><span>o</span><span>o</span><span>g</span><span>l</span><span>e</span></div>
+      <div class="url-wrap contoured" style="width:100%;height:42px;">
+        <span style="opacity:.6">🔍</span>
+        <input id="homeSearch" class="url-input" placeholder="Поиск в интернете или адрес сайта..." />
+        <button class="btn" style="height:28px;" onclick="navigateFromHome()">Найти</button>
       </div>
       <div class="quick-links" id="quickLinks"></div>
     </div>
@@ -161,96 +300,154 @@
   </main>
 </div>
 
-<div class="drawer" id="themeDrawer">
-  <div class="row"><strong>Оформление</strong><button class="btn" onclick="closeDrawers()">✕</button></div>
-
-  <div>
-    <div class="section-title">Темы</div>
-    <div class="grid-2">
-      <button class="btn" onclick="applyTheme('sakura')">Сакура</button>
-      <button class="btn" onclick="applyTheme('sunset')">Сумерки</button>
-      <button class="btn" onclick="applyTheme('lagoon')">Лагуна</button>
-      <button class="btn" onclick="applyTheme('midnight')">Полночь</button>
-    </div>
-  </div>
-
-  <div>
-    <div class="section-title">Свои обои с диска</div>
-    <input type="file" accept="image/*" onchange="loadWallpaper(event)" />
-    <div class="row" style="margin-top:8px;">
-      <span>Затемнение</span>
-      <input id="dimRange" type="range" min="0" max="85" value="45" oninput="updateDim(this.value)" />
-    </div>
-  </div>
-
-  <div>
-    <div class="section-title">Контур (Обводка)</div>
-    <div class="grid-2">
-      <button class="btn" onclick="setContour('none')">Нет</button>
-      <button class="btn" onclick="setContour('solid')">Цвет</button>
-      <button class="btn" onclick="setContour('gradient')">Градиент</button>
-      <button class="btn" onclick="setContour('flow')">Поток</button>
-    </div>
-    <div class="row" style="margin-top:8px;">
-      <span>Толщина</span>
-      <input id="widthRange" type="range" min="1" max="4" value="1" oninput="updateWidth(this.value)" />
-    </div>
-    <div class="row">
-      <span>Оборот (сек)</span>
-      <input id="speedRange" type="range" min="3" max="25" value="12" oninput="updateSpeed(this.value)" />
-    </div>
-    <div class="row" style="margin-top:6px;">
-      <span>Отключить анимации</span>
-      <input type="checkbox" id="animOffToggle" onchange="state.animOff = this.checked; applyVisualState(); scheduleSave();" />
-    </div>
-  </div>
-
-  <div>
-    <div class="section-title">Виджет на главной</div>
-    <select id="widgetSelect" onchange="state.widget = this.value; scheduleSave(); renderWidget(true);">
-      <option value="clock">Часы</option>
-      <option value="world">Мир (Локальное + Токио)</option>
-      <option value="timer">Таймер фокуса (25:00)</option>
-      <option value="week">Неделя (календарь)</option>
-      <option value="note">Заметка</option>
-    </select>
-    <textarea id="noteInput" rows="2" placeholder="Записать мысль..." style="margin-top:6px;" oninput="state.note = this.value; scheduleSave(); renderWidget(true);"></textarea>
-  </div>
-
-  <div>
-    <div class="section-title">Форма элементов (Детали)</div>
-    <select id="shapeSelect" onchange="state.shape = this.value; applyVisualState(); scheduleSave();">
-      <option value="soft">Мягкая</option>
-      <option value="straight">Прямая</option>
-      <option value="capsule">Капсула</option>
-      <option value="leaf">Лист</option>
-      <option value="arch">Арка</option>
-      <option value="shield">Щит</option>
-    </select>
-  </div>
-
-  <div>
-    <div class="section-title">Оптимизация ОЗУ и запуск</div>
-    <div class="row">
-      <span>Сон вкладок (мин)</span>
-      <input id="sleepInput" type="number" min="1" max="240" value="5" style="width:68px" onchange="updateSleep(this.value)" />
-    </div>
-    <div class="row" style="margin-top:6px;">
-      <span>Приветствие при запуске</span>
-      <input type="checkbox" id="splashToggle" checked onchange="state.splash = this.checked; scheduleSave();" />
-    </div>
-    <button class="btn" style="margin-top:6px;width:100%" onclick="playSplash()">Посмотреть приветствие</button>
-  </div>
-</div>
-
-<div class="drawer" id="adblockDrawer">
-  <div class="row"><strong>Блокировка рекламы</strong><button class="btn" onclick="closeDrawers()">✕</button></div>
+<!-- Расширенная панель настроек (3 раздела) -->
+<div class="drawer" id="settingsDrawer">
   <div class="row">
-    <span>Защита включена</span>
-    <input type="checkbox" id="adblockToggle" checked onchange="send({cmd:'toggle_adblock', enabled: this.checked})" />
+    <strong>Настройки браузера</strong>
+    <button class="btn" onclick="closeDrawers()">✕</button>
   </div>
-  <div id="adblockStats" style="font-size:12px;opacity:0.8;"></div>
-  <button class="btn" id="whitelistBtn" onclick="toggleWhitelist()">Добавить сайт в исключения</button>
+
+  <div class="drawer-tabs">
+    <button class="dtab active" id="tabBtn-design" onclick="switchDrawerTab('design')">Дизайн</button>
+    <button class="dtab" id="tabBtn-tabs" onclick="switchDrawerTab('tabs')">Вкладки и UI</button>
+    <button class="dtab" id="tabBtn-security" onclick="switchDrawerTab('security')">Защита</button>
+  </div>
+
+  <!-- Раздел 1: Дизайн и стиль Google Chrome -->
+  <div class="dpage active" id="page-design">
+    <div>
+      <div class="section-title">Стиль интерфейса (Оболочка)</div>
+      <select id="skinSelect" onchange="updateSkin(this.value)">
+        <option value="klever">Клевер 3.0 (Неон и контуры)</option>
+        <option value="chrome-light">Google Chrome (Светлый)</option>
+        <option value="chrome-dark">Google Chrome (Тёмный)</option>
+      </select>
+    </div>
+
+    <div id="kleverThemeControls">
+      <div class="section-title">Цветовая тема Клевера</div>
+      <div class="grid-2">
+        <button class="btn" onclick="applyTheme('sakura')">Сакура</button>
+        <button class="btn" onclick="applyTheme('sunset')">Сумерки</button>
+        <button class="btn" onclick="applyTheme('lagoon')">Лагуна</button>
+        <button class="btn" onclick="applyTheme('midnight')">Полночь</button>
+      </div>
+
+      <div style="margin-top:10px;">
+        <div class="section-title">Свои обои с диска</div>
+        <input type="file" accept="image/*" onchange="loadWallpaper(event)" />
+        <div class="row" style="margin-top:6px;">
+          <span>Затемнение обоев</span>
+          <input id="dimRange" type="range" min="0" max="85" value="42" oninput="updateDim(this.value)" />
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <div class="section-title">Контур и анимация</div>
+        <div class="grid-2">
+          <button class="btn" onclick="setContour('none')">Нет</button>
+          <button class="btn" onclick="setContour('solid')">Цвет</button>
+          <button class="btn" onclick="setContour('gradient')">Градиент</button>
+          <button class="btn" onclick="setContour('flow')">Поток</button>
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <span>Толщина контура</span>
+          <input id="widthRange" type="range" min="1" max="4" value="1" oninput="updateWidth(this.value)" />
+        </div>
+        <div class="row">
+          <span>Скорость переливания</span>
+          <input id="speedRange" type="range" min="3" max="25" value="12" oninput="updateSpeed(this.value)" />
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <span>Отключить анимации</span>
+          <input type="checkbox" id="animOffToggle" onchange="state.animOff = this.checked; applyVisualState(); scheduleSave();" />
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <div class="section-title">Форма кнопок и вкладок</div>
+        <select id="shapeSelect" onchange="state.shape = this.value; applyVisualState(); scheduleSave();">
+          <option value="soft">Мягкая</option>
+          <option value="straight">Прямая</option>
+          <option value="capsule">Капсула</option>
+          <option value="leaf">Лист</option>
+          <option value="arch">Арка</option>
+          <option value="shield">Щит</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Раздел 2: Вкладки, виджеты и поведение -->
+  <div class="dpage" id="page-tabs">
+    <div>
+      <div class="section-title">Способ закрытия вкладок</div>
+      <select id="closeModeSelect" onchange="state.closeMode = this.value; lastTabsKey=''; scheduleSave(); send({cmd:'shell_ready'});">
+        <option value="both">Крестик + двойной клик (Оба)</option>
+        <option value="cross">Только кнопка крестика (✕)</option>
+        <option value="dblclick">Только двойной клик по вкладке</option>
+      </select>
+    </div>
+
+    <div>
+      <div class="section-title">Виджет на стартовой странице</div>
+      <select id="widgetSelect" onchange="state.widget = this.value; scheduleSave(); renderWidget(true);">
+        <option value="clock">Часы и дата</option>
+        <option value="world">Мир (Локальное + Токио)</option>
+        <option value="timer">Таймер фокуса (25:00)</option>
+        <option value="week">Неделя (календарь)</option>
+        <option value="note">Заметка</option>
+        <option value="none">Скрыть виджет</option>
+      </select>
+      <textarea id="noteInput" rows="2" placeholder="Текст заметки..." style="margin-top:6px;" oninput="state.note = this.value; scheduleSave(); renderWidget(true);"></textarea>
+    </div>
+
+    <div>
+      <div class="section-title">Производительность и запуск</div>
+      <div class="row">
+        <span>Сон фоновых вкладок (мин)</span>
+        <input id="sleepInput" type="number" min="1" max="240" value="5" style="width:70px" onchange="updateSleep(this.value)" />
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <span>Экран приветствия при старте</span>
+        <input type="checkbox" id="splashToggle" checked onchange="state.splash = this.checked; scheduleSave();" />
+      </div>
+      <button class="btn" style="margin-top:8px;width:100%" onclick="playSplash()">Проверить приветствие</button>
+    </div>
+  </div>
+
+  <!-- Раздел 3: Защита и приватность -->
+  <div class="dpage" id="page-security">
+    <div>
+      <div class="section-title">Защита соединения</div>
+      <div class="row">
+        <span>Всегда использовать HTTPS</span>
+        <input type="checkbox" id="httpsOnlyToggle" checked onchange="send({cmd:'set_https_only', enabled: this.checked})" />
+      </div>
+      <p style="font-size:11px;opacity:.65;margin-top:4px;">Автоматически обновляет небезопасные http:// ссылки до шифрованного https:// и блокирует file:// / javascript: переходы.</p>
+    </div>
+
+    <div>
+      <div class="section-title">Блокировщик рекламы и трекеров</div>
+      <div class="row">
+        <span>Косметическая защита</span>
+        <input type="checkbox" id="adblockToggle" checked onchange="send({cmd:'toggle_adblock', enabled: this.checked})" />
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <span>Жёсткая сетевая блокировка</span>
+        <input type="checkbox" id="strictAdblockToggle" onchange="send({cmd:'toggle_strict_adblock', strict: this.checked})" />
+      </div>
+      <p style="font-size:11px;opacity:.65;margin-top:4px;">Косметический режим скрывает баннеры и не ломает YouTube/банки. Жёсткий режим режет трекеры на уровне сети.</p>
+      <div id="adblockStats" style="font-size:12px;opacity:0.8;margin-top:6px;"></div>
+      <button class="btn" id="whitelistBtn" style="margin-top:6px;width:100%" onclick="toggleWhitelist()">Добавить сайт в исключения</button>
+    </div>
+
+    <div>
+      <div class="section-title">Приватность и данные</div>
+      <button class="btn" style="width:100%" onclick="send({cmd:'new_tab', url:null, incognito:true}); closeDrawers();">🕵️ Открыть вкладку Инкогнито</button>
+      <button class="btn danger" style="width:100%;margin-top:8px;" onclick="send({cmd:'clear_browsing_data'})">🗑 Очистить куки, кеш и историю</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -265,8 +462,10 @@
   };
 
   let state = {
+    skin: 'klever',
     mode: 'game', theme: 'sakura', contour: 'flow', shape: 'soft',
-    dim: 45, width: 1, speed: 12, animOff: false, sleepMin: 5,
+    closeMode: 'both',
+    dim: 42, width: 1, speed: 12, animOff: false, sleepMin: 5,
     widget: 'clock', note: 'Записать видео в 12:00', splash: true, customWp: null,
     pins: [{ label: 'YT', url: 'https://youtube.com' }, { label: 'GH', url: 'https://github.com' }],
   };
@@ -281,21 +480,38 @@
   }
 
   function applyVisualState() {
-    const t = THEMES[state.theme] || THEMES.sakura;
-    setVar('--accent-1', t.a1);
-    setVar('--accent-2', t.a2);
-    setVar('--wallpaper', state.customWp ? `url("${state.customWp}")` : t.wp);
-    setVar('--bg-dim', (state.dim ?? 45) / 100);
-    setVar('--contour-width', `${state.width ?? 1}px`);
-    setVar('--contour-speed', `${state.speed ?? 12}s`);
-    document.body.dataset.contour = state.contour || 'flow';
+    const skin = state.skin || 'klever';
+    const isChrome = skin.startsWith('chrome');
+    document.body.classList.toggle('chrome-skin', isChrome);
+    document.body.classList.toggle('chrome-dark', skin === 'chrome-dark');
+    document.getElementById('skinSelect').value = skin;
+    document.getElementById('kleverThemeControls').style.opacity = isChrome ? '0.45' : '1';
+    document.getElementById('kleverThemeControls').style.pointerEvents = isChrome ? 'none' : 'auto';
+
+    if (!isChrome) {
+      const t = THEMES[state.theme] || THEMES.sakura;
+      setVar('--accent-1', t.a1);
+      setVar('--accent-2', t.a2);
+      setVar('--wallpaper', state.customWp ? `url("${state.customWp}")` : t.wp);
+      setVar('--bg-dim', (state.dim ?? 42) / 100);
+      setVar('--contour-width', `${state.width ?? 1}px`);
+      setVar('--contour-speed', `${state.speed ?? 12}s`);
+    } else {
+      document.documentElement.style.removeProperty('--wallpaper');
+      document.documentElement.style.removeProperty('--bg-dim');
+    }
+
+    document.body.dataset.contour = isChrome ? 'none' : (state.contour || 'flow');
     document.body.dataset.shape = state.shape || 'soft';
     document.body.classList.toggle('anim-off', !!state.animOff);
+
     document.getElementById('modeBtn').textContent = state.mode === 'game' ? 'Game' : 'Обычный';
-    document.getElementById('dimRange').value = state.dim ?? 45;
+    document.getElementById('modeBtn').style.display = isChrome ? 'none' : 'inline-flex';
+    document.getElementById('dimRange').value = state.dim ?? 42;
     document.getElementById('widthRange').value = state.width ?? 1;
     document.getElementById('speedRange').value = state.speed ?? 12;
     document.getElementById('animOffToggle').checked = !!state.animOff;
+    document.getElementById('closeModeSelect').value = state.closeMode || 'both';
     document.getElementById('widgetSelect').value = state.widget || 'clock';
     document.getElementById('shapeSelect').value = state.shape || 'soft';
     document.getElementById('noteInput').value = state.note || '';
@@ -303,6 +519,7 @@
     document.getElementById('splashToggle').checked = state.splash !== false;
   }
 
+  function updateSkin(v) { state.skin = v; applyVisualState(); scheduleSave(); }
   function applyTheme(name) { state.theme = name; state.customWp = null; applyVisualState(); scheduleSave(); }
   function setContour(c) { state.contour = c; applyVisualState(); scheduleSave(); }
   function updateDim(v) { state.dim = Number(v); setVar('--bg-dim', state.dim / 100); scheduleSave(); }
@@ -340,14 +557,27 @@
     img.src = objUrl;
   }
 
-  function toggleDrawer(id) {
-    const el = document.getElementById(id);
-    const willOpen = !el.classList.contains('open');
-    closeDrawers();
-    if (willOpen) { el.classList.add('open'); send({ cmd: 'set_overlay_open', open: true }); }
+  function openSettingsTab(tabName) {
+    const drawer = document.getElementById('settingsDrawer');
+    const alreadyOpen = drawer.classList.contains('open') && document.getElementById(`page-${tabName}`).classList.contains('active');
+    if (alreadyOpen) {
+      closeDrawers();
+      return;
+    }
+    drawer.classList.add('open');
+    switchDrawerTab(tabName);
+    send({ cmd: 'set_overlay_open', open: true });
   }
+
+  function switchDrawerTab(tabName) {
+    document.querySelectorAll('.dtab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.dpage').forEach(p => p.classList.remove('active'));
+    document.getElementById(`tabBtn-${tabName}`).classList.add('active');
+    document.getElementById(`page-${tabName}`).classList.add('active');
+  }
+
   function closeDrawers() {
-    document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open'));
+    document.getElementById('settingsDrawer').classList.remove('open');
     send({ cmd: 'set_overlay_open', open: false });
   }
 
@@ -387,14 +617,14 @@
     const box = document.getElementById('quickLinks');
     const frag = document.createDocumentFragment();
     [
-      { name: 'YouTube', url: 'https://youtube.com' },
-      { name: 'GitHub', url: 'https://github.com' },
-      { name: 'Rust', url: 'https://rust-lang.org' },
-      { name: 'DDG', url: 'https://duckduckgo.com' },
+      { icon: '▶', name: 'YouTube', url: 'https://youtube.com' },
+      { icon: 'GH', name: 'GitHub', url: 'https://github.com' },
+      { icon: '🦀', name: 'Rust', url: 'https://rust-lang.org' },
+      { icon: '🔍', name: 'DuckDuckGo', url: 'https://duckduckgo.com' },
     ].forEach(l => {
       const d = document.createElement('div');
       d.className = 'tile contoured';
-      d.textContent = l.name;
+      d.innerHTML = `<div class="tile-icon">${l.icon}</div><span>${l.name}</span>`;
       d.onclick = () => send({ cmd: 'navigate', url: l.url });
       frag.appendChild(d);
     });
@@ -402,8 +632,14 @@
   }
 
   function renderWidget(force = false) {
-    if (isBrowsing && !force) return;
     const box = document.getElementById('widgetBox');
+    if (state.widget === 'none') {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    if (isBrowsing && !force) return;
+
     const now = new Date();
     const hhmm = now.toTimeString().slice(0, 5);
     const key = `${state.widget}|${hhmm}|${timerSec}|${!!timerId}|${state.note}|${now.getDay()}`;
@@ -445,8 +681,16 @@
     const sp = document.getElementById('splash');
     sp.style.display = 'grid';
     sp.style.opacity = '1';
-    setTimeout(() => { sp.style.opacity = '0'; setTimeout(() => { sp.style.display = 'none'; }, 500); }, 1000);
+    setTimeout(() => { sp.style.opacity = '0'; setTimeout(() => { sp.style.display = 'none'; }, 450); }, 950);
   }
+
+  window.__kleverToast = (msg) => {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t.__tid);
+    t.__tid = setTimeout(() => { t.style.display = 'none'; }, 2800);
+  };
 
   function navigateFromHome() { const v = document.getElementById('homeSearch').value; if (v) send({ cmd: 'navigate', url: v }); }
   function toggleWhitelist() { if (activeHost) send({ cmd: 'toggle_whitelist', host: activeHost }); }
@@ -469,23 +713,59 @@
     document.body.classList.toggle('browsing', isBrowsing);
     document.getElementById('sidebar').classList.toggle('hidden', !data.sidebarVisible);
 
-    const tabsKey = JSON.stringify(data.tabs);
+    // Индикатор безопасности соединения в адресной строке
+    const badge = document.getElementById('secBadge');
+    if (data.activeIncognito) {
+      badge.textContent = '🕵️';
+      badge.title = 'Режим Инкогнито (история и куки не сохраняются)';
+    } else if (!isBrowsing) {
+      badge.textContent = '🏠';
+      badge.title = 'Стартовая страница';
+    } else if (data.activeUrl.startsWith('https://')) {
+      badge.textContent = '🔒';
+      badge.title = 'Защищённое HTTPS-соединение';
+    } else {
+      badge.textContent = '⚠️';
+      badge.title = 'Незащищённое HTTP-соединение';
+    }
+
+    const closeMode = state.closeMode || 'both';
+    const tabsKey = JSON.stringify(data.tabs) + '|' + closeMode;
     if (tabsKey !== lastTabsKey) {
       lastTabsKey = tabsKey;
       const frag = document.createDocumentFragment();
       data.tabs.forEach(t => {
         const el = document.createElement('div');
-        el.className = `tab contoured ${t.active ? 'active' : ''} ${t.sleeping ? 'sleeping' : ''}`;
-        el.textContent = (t.sleeping ? '💤 ' : '') + t.title;
-        el.title = 'Двойной клик — закрыть вкладку';
+        el.className = `tab contoured ${t.active ? 'active' : ''} ${t.sleeping ? 'sleeping' : ''} ${t.incognito ? 'incognito' : ''}`;
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'tab-title';
+        titleSpan.textContent = (t.incognito ? '🕵️ ' : '') + (t.sleeping ? '💤 ' : '') + t.title;
+        el.appendChild(titleSpan);
+
+        if (closeMode === 'cross' || closeMode === 'both') {
+          const xBtn = document.createElement('span');
+          xBtn.className = 'tab-close';
+          xBtn.textContent = '✕';
+          xBtn.title = 'Закрыть вкладку';
+          xBtn.onclick = (e) => { e.stopPropagation(); send({ cmd: 'close_tab', id: t.id }); };
+          el.appendChild(xBtn);
+        }
+
+        el.title = closeMode === 'dblclick' ? 'Двойной клик — закрыть вкладку' : t.title;
         el.onclick = () => send({ cmd: 'switch_tab', id: t.id });
-        el.ondblclick = () => send({ cmd: 'close_tab', id: t.id });
+        el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); send({ cmd: 'close_tab', id: t.id }); } };
+        if (closeMode === 'dblclick' || closeMode === 'both') {
+          el.ondblclick = () => send({ cmd: 'close_tab', id: t.id });
+        }
         frag.appendChild(el);
       });
+
       const plus = document.createElement('button');
       plus.className = 'btn contoured';
       plus.textContent = '+';
-      plus.onclick = () => send({ cmd: 'new_tab', url: null });
+      plus.title = 'Новая вкладка (Ctrl+T)';
+      plus.onclick = () => send({ cmd: 'new_tab', url: null, incognito: false });
       frag.appendChild(plus);
       document.getElementById('tabsRow').replaceChildren(frag);
     }
@@ -495,9 +775,11 @@
       urlInput.value = isBrowsing ? data.activeUrl : '';
     }
     document.getElementById('adblockToggle').checked = data.adblockEnabled;
+    document.getElementById('strictAdblockToggle').checked = data.strictAdblock;
+    document.getElementById('httpsOnlyToggle').checked = data.httpsOnly;
     activeHost = data.activeHost;
     document.getElementById('adblockStats').textContent =
-      `Активных правил доменов: ${data.rulesCount} • Текущий хост: ${activeHost || 'стартовая'}`;
+      `Правил трекеров: ${data.rulesCount} • Сайт: ${activeHost || 'стартовая'}`;
     document.getElementById('whitelistBtn').textContent =
       data.hostWhitelisted ? 'Убрать сайт из исключений' : 'Добавить сайт в исключения';
   };
@@ -506,7 +788,9 @@
     document.body.classList.toggle('window-hidden', document.hidden);
   });
   window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && !e.shiftKey && e.code === 'KeyT') { e.preventDefault(); send({ cmd: 'new_tab', url: null, incognito: false }); }
     if (e.ctrlKey && e.shiftKey && e.code === 'KeyT') { e.preventDefault(); send({ cmd: 'reopen_closed_tab' }); }
+    if (e.ctrlKey && e.shiftKey && e.code === 'KeyN') { e.preventDefault(); send({ cmd: 'new_tab', url: null, incognito: true }); }
     if (e.ctrlKey && e.shiftKey && e.code === 'KeyG') { e.preventDefault(); toggleMode(); }
   });
   document.getElementById('urlInput').addEventListener('keydown', (e) => {

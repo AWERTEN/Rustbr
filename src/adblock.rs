@@ -3,11 +3,14 @@ use std::{
     sync::{Arc, RwLock},
 };
 
+/// Чисто рекламные и телеметрические поддомены, блокировка которых не ломает YouTube,
+/// Google-аккаунты, Cloudflare-капчи и авторизацию.
 const DEFAULT_BLOCKED_DOMAINS: &[&str] = &[
     "doubleclick.net",
-    "googlesyndication.com",
     "googleadservices.com",
     "adservice.google.com",
+    "pagead2.googlesyndication.com",
+    "tpc.googlesyndication.com",
     "an.yandex.ru",
     "mc.yandex.ru",
     "adfox.ru",
@@ -17,10 +20,13 @@ const DEFAULT_BLOCKED_DOMAINS: &[&str] = &[
     "criteo.com",
     "mgid.com",
     "popads.net",
+    "scorecardresearch.com",
+    "hotjar.com",
 ];
 
 struct AdBlockState {
     enabled: bool,
+    strict_network: bool,
     whitelist: HashSet<String>,
     blocked_domains: &'static [&'static str],
 }
@@ -32,6 +38,7 @@ impl Default for AdBlocker {
     fn default() -> Self {
         Self(Arc::new(RwLock::new(AdBlockState {
             enabled: true,
+            strict_network: false, // по умолчанию не ломает стриминги и антибот-проверки
             whitelist: HashSet::new(),
             blocked_domains: DEFAULT_BLOCKED_DOMAINS,
         })))
@@ -54,6 +61,16 @@ impl AdBlocker {
     pub fn set_enabled(&self, enabled: bool) {
         if let Ok(mut s) = self.0.write() {
             s.enabled = enabled;
+        }
+    }
+
+    pub fn strict_network(&self) -> bool {
+        self.0.read().map(|s| s.strict_network).unwrap_or(false)
+    }
+
+    pub fn set_strict_network(&self, strict: bool) {
+        if let Ok(mut s) = self.0.write() {
+            s.strict_network = strict;
         }
     }
 
@@ -85,7 +102,7 @@ impl AdBlocker {
         let Ok(state) = self.0.read() else {
             return false;
         };
-        if !state.enabled {
+        if !state.enabled || !state.strict_network {
             return false;
         }
         let Ok(parsed) = url::Url::parse(raw_url) else {
@@ -100,11 +117,12 @@ impl AdBlocker {
         state.blocked_domains.iter().any(|d| host_matches(host, d))
     }
 
+    /// Неинвазивный косметический блокировщик: НЕ подменяет window.fetch и XHR,
+    /// поэтому не ломает YouTube, Cloudflare, банки и SPA-сайты.
     pub fn build_injection_script(&self) -> String {
         let Ok(state) = self.0.read() else {
             return String::new();
         };
-        let domains_json = serde_json::to_string(state.blocked_domains).unwrap_or_default();
         let whitelist_json = serde_json::to_string(&state.whitelist).unwrap_or_default();
         let enabled = state.enabled;
 
@@ -114,26 +132,18 @@ impl AdBlocker {
                 if (window.__kleverAdblockInstalled) return;
                 window.__kleverAdblockInstalled = true;
 
-                const blocked = {domains_json};
                 const cfg = {{ enabled: {enabled}, whitelist: new Set({whitelist_json}) }};
                 const CSS_ID = '__klever_adblock_css';
                 const CSS_RULES = `
                     [id*="adfox"], [class*="adfox"], [class*="yandex_rtb"],
                     ins.adsbygoogle, iframe[src*="doubleclick"], iframe[src*="googlesyndication"],
-                    .ad-banner, .ads-container, [data-ad-slot] {{
+                    .ad-banner, .ads-container, [data-ad-slot],
+                    ytd-ad-slot-renderer, ytd-banner-promo-renderer, #player-ads {{
                         display: none !important;
                     }}
                 `;
 
                 const isActive = () => cfg.enabled && !cfg.whitelist.has(location.hostname);
-
-                const isBlocked = (u) => {{
-                    if (!isActive() || !u) return false;
-                    try {{
-                        const h = new URL(u, location.href).hostname;
-                        return blocked.some(d => h === d || h.endsWith('.' + d));
-                    }} catch {{ return false; }}
-                }};
 
                 const applyCss = () => {{
                     const existing = document.getElementById(CSS_ID);
@@ -152,26 +162,6 @@ impl AdBlocker {
 
                 if (document.documentElement) applyCss();
                 document.addEventListener('DOMContentLoaded', applyCss, {{ once: true }});
-
-                const origFetch = window.fetch;
-                window.fetch = function(...args) {{
-                    const target = typeof args[0] === 'string' ? args[0] : args[0]?.url;
-                    if (isBlocked(target)) {{
-                        return Promise.resolve(new Response('', {{ status: 204 }}));
-                    }}
-                    return origFetch.apply(this, args);
-                }};
-
-                const origOpen = XMLHttpRequest.prototype.open;
-                const origSend = XMLHttpRequest.prototype.send;
-                XMLHttpRequest.prototype.open = function(method, url, ...rest) {{
-                    this.__kbBlocked = isBlocked(typeof url === 'string' ? url : String(url));
-                    return origOpen.call(this, method, url, ...rest);
-                }};
-                XMLHttpRequest.prototype.send = function(...args) {{
-                    if (this.__kbBlocked) return;
-                    return origSend.apply(this, args);
-                }};
 
                 window.__kleverSetAdblock = (en, wl) => {{
                     cfg.enabled = !!en;

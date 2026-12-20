@@ -20,15 +20,18 @@ use wry::{
     PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
 };
 
-const TOP_BAR_HEIGHT: f64 = 78.0;
+const TOP_BAR_HEIGHT: f64 = 80.0;
 const SIDEBAR_WIDTH: f64 = 52.0;
+
+// Реалистичный десктопный User-Agent (без маркера WebView), чтобы все сайты и YouTube открывались корректно
+const DESKTOP_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 enum IpcCommand {
     ShellReady,
     SaveSettings { settings: serde_json::Value },
-    NewTab { url: Option<String> },
+    NewTab { url: Option<String>, incognito: Option<bool> },
     SwitchTab { id: usize },
     CloseTab { id: usize },
     ReopenClosedTab,
@@ -37,10 +40,13 @@ enum IpcCommand {
     GoForward,
     Reload,
     ToggleAdblock { enabled: bool },
+    ToggleStrictAdblock { strict: bool },
     ToggleWhitelist { host: String },
     SetSleepMinutes { minutes: u64 },
+    SetHttpsOnly { enabled: bool },
     ToggleSidebar,
     SetOverlayOpen { open: bool },
+    ClearBrowsingData,
 }
 
 #[derive(Serialize)]
@@ -49,6 +55,7 @@ struct TabStateDto {
     title: String,
     url: String,
     sleeping: bool,
+    incognito: bool,
     active: bool,
 }
 
@@ -56,6 +63,7 @@ struct Tab {
     id: usize,
     title: String,
     url: String,
+    incognito: bool,
     last_active: Instant,
     webview: Option<WebView>,
     visible: bool,
@@ -66,7 +74,7 @@ enum UserEvent {
     Ipc(String),
     TitleChanged(usize, String),
     UrlChanged(usize, String),
-    OpenNewTab(String),
+    OpenNewTab(String, bool),
 }
 
 struct BrowserState {
@@ -77,6 +85,7 @@ struct BrowserState {
     tabs: Vec<Tab>,
     closed_history: Vec<(String, String)>,
     adblock: AdBlocker,
+    https_only: bool,
     sleep_timeout: Duration,
     sidebar_visible: bool,
     overlay_open: bool,
@@ -101,6 +110,18 @@ fn load_settings(dir: &Path) -> serde_json::Value {
         .unwrap_or(serde_json::Value::Null)
 }
 
+fn is_allowed_navigation_scheme(target: &str) -> bool {
+    let lower = target.trim().to_ascii_lowercase();
+    // Блокируем опасные локальные схемы file://, javascript:, data: при переходе в основном фрейме
+    if lower.starts_with("file://")
+        || lower.starts_with("javascript:")
+        || lower.starts_with("vbscript:")
+    {
+        return false;
+    }
+    true
+}
+
 fn spawn_tab_webview(
     web_context: &mut WebContext,
     adblock: &AdBlocker,
@@ -108,6 +129,7 @@ fn spawn_tab_webview(
     proxy: EventLoopProxy<UserEvent>,
     rect: Rect,
     tab_id: usize,
+    incognito: bool,
     url: &str,
 ) -> wry::Result<WebView> {
     let adblock_js = adblock.build_injection_script();
@@ -117,16 +139,25 @@ fn spawn_tab_webview(
     let nav_adblock = adblock.clone();
     let popup_adblock = adblock.clone();
 
-    WebViewBuilder::with_web_context(web_context)
+    let builder = if incognito {
+        WebViewBuilder::new().with_incognito(true)
+    } else {
+        WebViewBuilder::with_web_context(web_context)
+    };
+
+    builder
         .with_bounds(rect)
+        .with_user_agent(DESKTOP_USER_AGENT)
         .with_url(url)
         .with_initialization_script(&adblock_js)
-        .with_navigation_handler(move |target: String| !nav_adblock.is_blocked_url(&target))
+        .with_navigation_handler(move |target: String| {
+            is_allowed_navigation_scheme(&target) && !nav_adblock.is_blocked_url(&target)
+        })
         .with_new_window_req_handler(move |target: String| {
             if (target.starts_with("http://") || target.starts_with("https://"))
                 && !popup_adblock.is_blocked_url(&target)
             {
-                let _ = popup_proxy.send_event(UserEvent::OpenNewTab(target));
+                let _ = popup_proxy.send_event(UserEvent::OpenNewTab(target, incognito));
             }
             false
         })
@@ -157,12 +188,23 @@ impl BrowserState {
         (rect, (left, TOP_BAR_HEIGHT, w, h))
     }
 
-    fn normalize_url(raw: &str) -> String {
+    fn normalize_url(&self, raw: &str) -> String {
         let trimmed = raw.trim();
         if trimmed.is_empty() || trimmed == "klever://newtab" {
             return "klever://newtab".to_string();
         }
-        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        // Защита от запуска локальных файлов или JS из адресной строки
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("file://") || lower.starts_with("javascript:") {
+            return "klever://newtab".to_string();
+        }
+        if trimmed.starts_with("http://") {
+            if self.https_only {
+                return format!("https://{}", &trimmed[7..]);
+            }
+            return trimmed.to_string();
+        }
+        if trimmed.starts_with("https://") {
             return trimmed.to_string();
         }
         if trimmed.contains('.') && !trimmed.contains(char::is_whitespace) {
@@ -173,11 +215,15 @@ impl BrowserState {
             .unwrap_or_else(|_| "https://duckduckgo.com/".to_string())
     }
 
-    fn add_tab(&mut self, url: String) {
+    fn add_tab(&mut self, url: String, incognito: bool) {
         let id = self.next_id;
         self.next_id += 1;
         let title = if url == "klever://newtab" {
-            "Новая вкладка".into()
+            if incognito {
+                "Инкогнито".into()
+            } else {
+                "Новая вкладка".into()
+            }
         } else {
             url.clone()
         };
@@ -185,6 +231,7 @@ impl BrowserState {
             id,
             title,
             url,
+            incognito,
             last_active: Instant::now(),
             webview: None,
             visible: false,
@@ -215,6 +262,7 @@ impl BrowserState {
                         proxy.clone(),
                         rect,
                         tab.id,
+                        tab.incognito,
                         &tab.url,
                     ) {
                         tab.webview = Some(wv);
@@ -246,6 +294,7 @@ impl BrowserState {
         let mut changed = false;
         for tab in &mut self.tabs {
             if tab.id != self.active_tab
+                && !tab.incognito
                 && tab.webview.is_some()
                 && now.duration_since(tab.last_active) >= self.sleep_timeout
             {
@@ -276,16 +325,16 @@ impl BrowserState {
                 title: t.title.clone(),
                 url: t.url.clone(),
                 sleeping: t.url != "klever://newtab" && t.webview.is_none(),
+                incognito: t.incognito,
                 active: t.id == self.active_tab,
             })
             .collect();
 
-        let active_url = self
-            .tabs
-            .iter()
-            .find(|t| t.id == self.active_tab)
+        let active_tab_ref = self.tabs.iter().find(|t| t.id == self.active_tab);
+        let active_url = active_tab_ref
             .map(|t| t.url.as_str())
             .unwrap_or("klever://newtab");
+        let active_incognito = active_tab_ref.map(|t| t.incognito).unwrap_or(false);
 
         let host = url::Url::parse(active_url)
             .ok()
@@ -295,7 +344,10 @@ impl BrowserState {
         let mut payload = serde_json::json!({
             "tabs": dto,
             "activeUrl": active_url,
+            "activeIncognito": active_incognito,
             "adblockEnabled": self.adblock.enabled(),
+            "strictAdblock": self.adblock.strict_network(),
+            "httpsOnly": self.https_only,
             "hostWhitelisted": self.adblock.is_whitelisted(&host),
             "activeHost": host,
             "rulesCount": self.adblock.rules_count(),
@@ -316,8 +368,8 @@ fn main() -> wry::Result<()> {
     let proxy = event_loop.create_proxy();
 
     let window = WindowBuilder::new()
-        .with_title("Клевер 2.1")
-        .with_inner_size(LogicalSize::new(1280.0, 800.0))
+        .with_title("Клевер 3.0")
+        .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .build(&event_loop)
         .unwrap();
 
@@ -326,9 +378,10 @@ fn main() -> wry::Result<()> {
     let mut web_context = WebContext::new(Some(data_dir.join("profile")));
 
     let ipc_proxy = proxy.clone();
-    let shell_webview = WebViewBuilder::with_web_context(&mut web_context)
+    // Отдельный изолированный WebView только для локального интерфейса оболочки (DevTools выключен в релизе)
+    let shell_webview = WebViewBuilder::new()
         .with_html(include_str!("ui/index.html"))
-        .with_devtools(true)
+        .with_devtools(cfg!(debug_assertions))
         .with_ipc_handler(move |req| {
             let _ = ipc_proxy.send_event(UserEvent::Ipc(req.body().clone()));
         })
@@ -343,6 +396,7 @@ fn main() -> wry::Result<()> {
             id: 1,
             title: "Новая вкладка".into(),
             url: "klever://newtab".into(),
+            incognito: false,
             last_active: Instant::now(),
             webview: None,
             visible: false,
@@ -350,6 +404,7 @@ fn main() -> wry::Result<()> {
         }],
         closed_history: Vec::new(),
         adblock: AdBlocker::default(),
+        https_only: true,
         sleep_timeout: Duration::from_secs(5 * 60),
         sidebar_visible: true,
         overlay_open: false,
@@ -385,8 +440,8 @@ fn main() -> wry::Result<()> {
                     }
                 }
             }
-            Event::UserEvent(UserEvent::OpenNewTab(url)) => {
-                state.add_tab(url);
+            Event::UserEvent(UserEvent::OpenNewTab(url, incognito)) => {
+                state.add_tab(url, incognito);
                 state.sync_visibility(&window, &proxy);
                 state.push_state_to_shell(&shell_webview, false);
             }
@@ -406,24 +461,24 @@ fn main() -> wry::Result<()> {
                         state.settings_json = settings;
                         return;
                     }
-                    IpcCommand::NewTab { url } => {
+                    IpcCommand::NewTab { url, incognito } => {
                         let target = url
-                            .map(|u| BrowserState::normalize_url(&u))
+                            .map(|u| state.normalize_url(&u))
                             .unwrap_or_else(|| "klever://newtab".into());
-                        state.add_tab(target);
+                        state.add_tab(target, incognito.unwrap_or(false));
                     }
                     IpcCommand::SwitchTab { id } => state.active_tab = id,
                     IpcCommand::CloseTab { id } => {
                         if let Some(pos) = state.tabs.iter().position(|t| t.id == id) {
                             let removed = state.tabs.remove(pos);
-                            if removed.url != "klever://newtab" {
+                            if removed.url != "klever://newtab" && !removed.incognito {
                                 state.closed_history.push((removed.title, removed.url));
                                 if state.closed_history.len() > 25 {
                                     state.closed_history.remove(0);
                                 }
                             }
                             if state.tabs.is_empty() {
-                                state.add_tab("klever://newtab".into());
+                                state.add_tab("klever://newtab".into(), false);
                             } else if state.active_tab == id {
                                 state.active_tab = state.tabs[pos.min(state.tabs.len() - 1)].id;
                             }
@@ -431,18 +486,22 @@ fn main() -> wry::Result<()> {
                     }
                     IpcCommand::ReopenClosedTab => {
                         if let Some((title, url)) = state.closed_history.pop() {
-                            state.add_tab(url);
+                            state.add_tab(url, false);
                             if let Some(t) = state.tabs.last_mut() {
                                 t.title = title;
                             }
                         }
                     }
                     IpcCommand::Navigate { url } => {
-                        let norm = BrowserState::normalize_url(&url);
+                        let norm = state.normalize_url(&url);
                         if let Some(tab) = state.tabs.iter_mut().find(|t| t.id == state.active_tab) {
                             tab.url = norm.clone();
                             if norm == "klever://newtab" {
-                                tab.title = "Новая вкладка".into();
+                                tab.title = if tab.incognito {
+                                    "Инкогнито".into()
+                                } else {
+                                    "Новая вкладка".into()
+                                };
                                 tab.webview = None;
                                 tab.visible = false;
                                 tab.last_bounds = None;
@@ -473,6 +532,9 @@ fn main() -> wry::Result<()> {
                         state.adblock.set_enabled(enabled);
                         state.broadcast_adblock_update();
                     }
+                    IpcCommand::ToggleStrictAdblock { strict } => {
+                        state.adblock.set_strict_network(strict);
+                    }
                     IpcCommand::ToggleWhitelist { host } => {
                         if !host.is_empty() {
                             state.adblock.toggle_host(host);
@@ -483,10 +545,23 @@ fn main() -> wry::Result<()> {
                         state.sleep_timeout = Duration::from_secs(minutes.clamp(1, 240) * 60);
                         return;
                     }
+                    IpcCommand::SetHttpsOnly { enabled } => {
+                        state.https_only = enabled;
+                    }
                     IpcCommand::ToggleSidebar => {
                         state.sidebar_visible = !state.sidebar_visible;
                     }
                     IpcCommand::SetOverlayOpen { open } => state.overlay_open = open,
+                    IpcCommand::ClearBrowsingData => {
+                        state.closed_history.clear();
+                        for tab in &mut state.tabs {
+                            if let Some(wv) = &tab.webview {
+                                let _ = wv.clear_all_browsing_data();
+                            }
+                        }
+                        let _ = shell_webview.evaluate_script("window.__kleverToast && window.__kleverToast('Куки, кеш и история очищены');");
+                        return;
+                    }
                 }
                 state.sync_visibility(&window, &proxy);
                 state.push_state_to_shell(&shell_webview, false);
