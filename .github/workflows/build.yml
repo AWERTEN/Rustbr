@@ -1,0 +1,21 @@
+name: Build Klever Browser (.exe)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release .exe
+        run: cargo build --release
+      - name: Upload klever_rust.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: klever-browser-windows-x64
+          path: target/release/klever_rust.exe
