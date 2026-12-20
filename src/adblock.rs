@@ -3,8 +3,6 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-/// Чисто рекламные и телеметрические поддомены, блокировка которых не ломает YouTube,
-/// Google-аккаунты, Cloudflare-капчи и авторизацию.
 const DEFAULT_BLOCKED_DOMAINS: &[&str] = &[
     "doubleclick.net",
     "googleadservices.com",
@@ -34,38 +32,20 @@ struct AdBlockState {
 #[derive(Clone)]
 pub struct AdBlocker(Arc<RwLock<AdBlockState>>);
 
-impl Default for AdBlocker {
-    fn default() -> Self {
+impl AdBlocker {
+    pub fn new(enabled: bool, strict_network: bool) -> Self {
         Self(Arc::new(RwLock::new(AdBlockState {
-            enabled: true,
-            strict_network: false, // по умолчанию не ломает стриминги и антибот-проверки
+            enabled,
+            strict_network,
             whitelist: HashSet::new(),
             blocked_domains: DEFAULT_BLOCKED_DOMAINS,
         })))
-    }
-}
-
-#[inline]
-fn host_matches(host: &str, domain: &str) -> bool {
-    host == domain
-        || (host.len() > domain.len()
-            && host.ends_with(domain)
-            && host.as_bytes()[host.len() - domain.len() - 1] == b'.')
-}
-
-impl AdBlocker {
-    pub fn enabled(&self) -> bool {
-        self.0.read().map(|s| s.enabled).unwrap_or(true)
     }
 
     pub fn set_enabled(&self, enabled: bool) {
         if let Ok(mut s) = self.0.write() {
             s.enabled = enabled;
         }
-    }
-
-    pub fn strict_network(&self) -> bool {
-        self.0.read().map(|s| s.strict_network).unwrap_or(false)
     }
 
     pub fn set_strict_network(&self, strict: bool) {
@@ -117,8 +97,6 @@ impl AdBlocker {
         state.blocked_domains.iter().any(|d| host_matches(host, d))
     }
 
-    /// Неинвазивный косметический блокировщик: НЕ подменяет window.fetch и XHR,
-    /// поэтому не ломает YouTube, Cloudflare, банки и SPA-сайты.
     pub fn build_injection_script(&self) -> String {
         let Ok(state) = self.0.read() else {
             return String::new();
@@ -183,4 +161,12 @@ impl AdBlocker {
             state.enabled, whitelist_json
         )
     }
+}
+
+#[inline]
+fn host_matches(host: &str, domain: &str) -> bool {
+    host == domain
+        || (host.len() > domain.len()
+            && host.ends_with(domain)
+            && host.as_bytes()[host.len() - domain.len() - 1] == b'.')
 }

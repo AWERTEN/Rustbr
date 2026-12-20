@@ -10,7 +10,7 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo [*] Сборка релизного klever_rust.exe (версия 3.0)...
+echo [*] Сборка релизного klever_rust.exe (версия 5.0 Chrome Rust)...
 cargo build --release
 if %errorlevel% neq 0 (
     echo [!] Ошибка сборки.
