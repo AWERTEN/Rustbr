@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<style>
+  :root {
+    --bg: #11131a;
+    --surface: rgba(20, 22, 31, 0.88);
+    --text: #f3f5fa;
+    --accent-1: #ff6b9d;
+    --accent-2: #7c5cff;
+    --contour-width: 1px;
+    --contour-speed: 12s;
+    --shape-radius: 10px;
+    --bg-dim: 0.45;
+    --wallpaper: linear-gradient(135deg, #2b1055, #7597de);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
+  body { background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  body[data-shape="straight"] { --shape-radius: 2px; }
+  body[data-shape="soft"]     { --shape-radius: 10px; }
+  body[data-shape="capsule"]  { --shape-radius: 999px; }
+  body[data-shape="leaf"]     { --shape-radius: 16px 4px 16px 4px; }
+  body[data-shape="arch"]     { --shape-radius: 16px 16px 4px 4px; }
+  body[data-shape="shield"]   { --shape-radius: 4px 4px 16px 16px; }
+
+  .contoured { border: var(--contour-width) solid rgba(255,255,255,0.12); }
+  body[data-contour="solid"] .contoured { border-color: var(--accent-1); }
+  body[data-contour="gradient"] .contoured,
+  body[data-contour="flow"] .contoured {
+    border: var(--contour-width) solid transparent;
+    background-image:
+      linear-gradient(var(--surface), var(--surface)),
+      linear-gradient(110deg, var(--accent-1), var(--accent-2), var(--accent-1));
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+    background-size: 100% 100%, 240% 240%;
+  }
+  @keyframes flowShift {
+    0%   { background-position: 0 0, 0% 50%; }
+    50%  { background-position: 0 0, 100% 50%; }
+    100% { background-position: 0 0, 0% 50%; }
+  }
+  body[data-contour="flow"]:not(.anim-off):not(.window-hidden) .contoured {
+    animation: flowShift var(--contour-speed) ease-in-out infinite;
+  }
+  body.browsing .newtab .contoured { animation-play-state: paused !important; }
+
+  .topbar { height: 78px; background: #0e1017; display: flex; flex-direction: column; padding: 6px 10px; gap: 6px; z-index: 10; }
+  .tabs-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .tabs-row::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 5px 12px; background: var(--surface); border-radius: var(--shape-radius);
+    font-size: 12px; cursor: pointer; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tab.active { box-shadow: 0 0 10px color-mix(in srgb, var(--accent-1) 40%, transparent); font-weight: 600; }
+  .tab.sleeping { opacity: 0.55; font-style: italic; }
+
+  .nav-row { display: flex; align-items: center; gap: 6px; }
+  .btn {
+    background: var(--surface); color: var(--text); border-radius: var(--shape-radius);
+    padding: 5px 10px; cursor: pointer; font-size: 13px; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .btn:hover { filter: brightness(1.18); }
+  .url-input {
+    flex: 1; background: var(--surface); color: var(--text); padding: 6px 12px;
+    border-radius: var(--shape-radius); outline: none; font-size: 13px; user-select: text;
+  }
+
+  .workspace { flex: 1; display: flex; position: relative; overflow: hidden; }
+  .sidebar {
+    width: 52px; background: #0d0f16; border-right: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 8px; z-index: 9;
+  }
+  .sidebar.hidden { display: none; }
+  .pin-btn {
+    width: 34px; height: 34px; border-radius: var(--shape-radius); background: var(--surface);
+    display: grid; place-items: center; cursor: pointer; font-size: 13px; font-weight: 600;
+  }
+
+  .newtab {
+    flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: var(--wallpaper) center/cover no-repeat;
+  }
+  .newtab::before { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,var(--bg-dim)); }
+  .newtab-inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 18px; width: min(560px, 90%); }
+  .brand { font-size: 36px; font-weight: 800; letter-spacing: 2px; display: flex; align-items: center; gap: 10px; }
+  .search-box { display: flex; width: 100%; gap: 8px; }
+  .quick-links { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .tile {
+    width: 56px; height: 56px; border-radius: var(--shape-radius); background: var(--surface);
+    display: grid; place-items: center; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+
+  .widget-corner {
+    position: absolute; left: 20px; bottom: 20px; z-index: 3;
+    background: var(--surface); padding: 12px 16px; border-radius: var(--shape-radius); min-width: 175px; max-width: 280px;
+  }
+  .widget-time { font-size: 28px; font-weight: 700; }
+  .week-strip { display: flex; gap: 6px; font-size: 12px; }
+  .week-day { padding: 4px 6px; border-radius: 6px; text-align: center; }
+  .week-day.today { background: var(--accent-1); color: #fff; font-weight: 700; }
+
+  .drawer {
+    position: fixed; top: 78px; right: 0; bottom: 0; width: 340px;
+    background: #131622; border-left: 1px solid rgba(255,255,255,0.12);
+    padding: 16px; overflow-y: auto; z-index: 30; display: none; flex-direction: column; gap: 14px;
+  }
+  .drawer.open { display: flex; }
+  .section-title { font-size: 12px; text-transform: uppercase; opacity: 0.7; margin-bottom: 4px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+  input[type="range"] { width: 140px; }
+  textarea, select { background: #1c2030; color: var(--text); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px; width: 100%; }
+
+  #splash {
+    position: fixed; inset: 0; z-index: 100; display: none; place-items: center;
+    background: var(--wallpaper) center/cover no-repeat; transition: opacity .5s ease;
+  }
+  #splash::before { content: ""; position: absolute; inset: 0; background: rgba(10,12,20,0.65); backdrop-filter: blur(8px); }
+  .splash-content { position: relative; z-index: 2; text-align: center; }
+</style>
+</head>
+<body data-contour="flow" data-shape="soft">
+
+<div id="splash">
+  <div class="splash-content">
+    <div style="font-size:48px;">🍀</div>
+    <h1 style="font-size:32px;margin:8px 0;">Клевер</h1>
+    <p id="splashGreeting" style="opacity:0.8;"></p>
+  </div>
+</div>
+
+<div class="topbar">
+  <div class="tabs-row" id="tabsRow"></div>
+  <div class="nav-row">
+    <button class="btn contoured" title="Боковая панель" onclick="send({cmd:'toggle_sidebar'})">☰</button>
+    <button class="btn contoured" onclick="send({cmd:'go_back'})">←</button>
+    <button class="btn contoured" onclick="send({cmd:'go_forward'})">→</button>
+    <button class="btn contoured" onclick="send({cmd:'reload'})">↻</button>
+    <input id="urlInput" class="url-input contoured" placeholder="Поиск в интернете или адрес сайта" />
+    <button class="btn contoured" id="adblockBtn" onclick="toggleDrawer('adblockDrawer')">🛡️</button>
+    <button class="btn contoured" id="modeBtn" onclick="toggleMode()">Game</button>
+    <button class="btn contoured" onclick="toggleDrawer('themeDrawer')">⚙ Настроить</button>
+  </div>
+</div>
+
+<div class="workspace">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="newtab">
+    <div class="newtab-inner">
+      <div class="brand">🍀 КЛЕВЕР</div>
+      <div class="search-box">
+        <input id="homeSearch" class="url-input contoured" placeholder="Поиск в интернете или адрес сайта..." />
+        <button class="btn contoured" onclick="navigateFromHome()">🔍</button>
+      </div>
+      <div class="quick-links" id="quickLinks"></div>
+    </div>
+    <div class="widget-corner contoured" id="widgetBox"></div>
+  </main>
+</div>
+
+<div class="drawer" id="themeDrawer">
+  <div class="row"><strong>Оформление</strong><button class="btn" onclick="closeDrawers()">✕</button></div>
+
+  <div>
+    <div class="section-title">Темы</div>
+    <div class="grid-2">
+      <button class="btn" onclick="applyTheme('sakura')">Сакура</button>
+      <button class="btn" onclick="applyTheme('sunset')">Сумерки</button>
+      <button class="btn" onclick="applyTheme('lagoon')">Лагуна</button>
+      <button class="btn" onclick="applyTheme('midnight')">Полночь</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Свои обои с диска</div>
+    <input type="file" accept="image/*" onchange="loadWallpaper(event)" />
+    <div class="row" style="margin-top:8px;">
+      <span>Затемнение</span>
+      <input id="dimRange" type="range" min="0" max="85" value="45" oninput="updateDim(this.value)" />
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Контур (Обводка)</div>
+    <div class="grid-2">
+      <button class="btn" onclick="setContour('none')">Нет</button>
+      <button class="btn" onclick="setContour('solid')">Цвет</button>
+      <button class="btn" onclick="setContour('gradient')">Градиент</button>
+      <button class="btn" onclick="setContour('flow')">Поток</button>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <span>Толщина</span>
+      <input id="widthRange" type="range" min="1" max="4" value="1" oninput="updateWidth(this.value)" />
+    </div>
+    <div class="row">
+      <span>Оборот (сек)</span>
+      <input id="speedRange" type="range" min="3" max="25" value="12" oninput="updateSpeed(this.value)" />
+    </div>
+    <div class="row" style="margin-top:6px;">
+      <span>Отключить анимации</span>
+      <input type="checkbox" id="animOffToggle" onchange="state.animOff = this.checked; applyVisualState(); scheduleSave();" />
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Виджет на главной</div>
+    <select id="widgetSelect" onchange="state.widget = this.value; scheduleSave(); renderWidget(true);">
+      <option value="clock">Часы</option>
+      <option value="world">Мир (Локальное + Токио)</option>
+      <option value="timer">Таймер фокуса (25:00)</option>
+      <option value="week">Неделя (календарь)</option>
+      <option value="note">Заметка</option>
+    </select>
+    <textarea id="noteInput" rows="2" placeholder="Записать мысль..." style="margin-top:6px;" oninput="state.note = this.value; scheduleSave(); renderWidget(true);"></textarea>
+  </div>
+
+  <div>
+    <div class="section-title">Форма элементов (Детали)</div>
+    <select id="shapeSelect" onchange="state.shape = this.value; applyVisualState(); scheduleSave();">
+      <option value="soft">Мягкая</option>
+      <option value="straight">Прямая</option>
+      <option value="capsule">Капсула</option>
+      <option value="leaf">Лист</option>
+      <option value="arch">Арка</option>
+      <option value="shield">Щит</option>
+    </select>
+  </div>
+
+  <div>
+    <div class="section-title">Оптимизация ОЗУ и запуск</div>
+    <div class="row">
+      <span>Сон вкладок (мин)</span>
+      <input id="sleepInput" type="number" min="1" max="240" value="5" style="width:68px" onchange="updateSleep(this.value)" />
+    </div>
+    <div class="row" style="margin-top:6px;">
+      <span>Приветствие при запуске</span>
+      <input type="checkbox" id="splashToggle" checked onchange="state.splash = this.checked; scheduleSave();" />
+    </div>
+    <button class="btn" style="margin-top:6px;width:100%" onclick="playSplash()">Посмотреть приветствие</button>
+  </div>
+</div>
+
+<div class="drawer" id="adblockDrawer">
+  <div class="row"><strong>Блокировка рекламы</strong><button class="btn" onclick="closeDrawers()">✕</button></div>
+  <div class="row">
+    <span>Защита включена</span>
+    <input type="checkbox" id="adblockToggle" checked onchange="send({cmd:'toggle_adblock', enabled: this.checked})" />
+  </div>
+  <div id="adblockStats" style="font-size:12px;opacity:0.8;"></div>
+  <button class="btn" id="whitelistBtn" onclick="toggleWhitelist()">Добавить сайт в исключения</button>
+</div>
+
+<script>
+  const send = (obj) => window.ipc.postMessage(JSON.stringify(obj));
+  const setVar = (k, v) => document.documentElement.style.setProperty(k, v);
+
+  const THEMES = {
+    sakura:   { a1: '#ff6b9d', a2: '#7c5cff', wp: 'linear-gradient(135deg, #3a1c71, #d76d77, #ffaf7b)' },
+    sunset:   { a1: '#ff7e5f', a2: '#feb47b', wp: 'linear-gradient(135deg, #2b1055, #b24592, #f15f79)' },
+    lagoon:   { a1: '#00f2fe', a2: '#4facfe', wp: 'linear-gradient(135deg, #0f2027, #203a43, #2c5364)' },
+    midnight: { a1: '#6a11cb', a2: '#2575fc', wp: 'linear-gradient(135deg, #090d16, #1b2845, #274060)' },
+  };
+
+  let state = {
+    mode: 'game', theme: 'sakura', contour: 'flow', shape: 'soft',
+    dim: 45, width: 1, speed: 12, animOff: false, sleepMin: 5,
+    widget: 'clock', note: 'Записать видео в 12:00', splash: true, customWp: null,
+    pins: [{ label: 'YT', url: 'https://youtube.com' }, { label: 'GH', url: 'https://github.com' }],
+  };
+
+  let activeHost = '', isBrowsing = false, initialized = false;
+  let timerSec = 25 * 60, timerId = null;
+  let saveTimer = null, lastTabsKey = '', lastWidgetKey = '';
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => send({ cmd: 'save_settings', settings: state }), 250);
+  }
+
+  function applyVisualState() {
+    const t = THEMES[state.theme] || THEMES.sakura;
+    setVar('--accent-1', t.a1);
+    setVar('--accent-2', t.a2);
+    setVar('--wallpaper', state.customWp ? `url("${state.customWp}")` : t.wp);
+    setVar('--bg-dim', (state.dim ?? 45) / 100);
+    setVar('--contour-width', `${state.width ?? 1}px`);
+    setVar('--contour-speed', `${state.speed ?? 12}s`);
+    document.body.dataset.contour = state.contour || 'flow';
+    document.body.dataset.shape = state.shape || 'soft';
+    document.body.classList.toggle('anim-off', !!state.animOff);
+    document.getElementById('modeBtn').textContent = state.mode === 'game' ? 'Game' : 'Обычный';
+    document.getElementById('dimRange').value = state.dim ?? 45;
+    document.getElementById('widthRange').value = state.width ?? 1;
+    document.getElementById('speedRange').value = state.speed ?? 12;
+    document.getElementById('animOffToggle').checked = !!state.animOff;
+    document.getElementById('widgetSelect').value = state.widget || 'clock';
+    document.getElementById('shapeSelect').value = state.shape || 'soft';
+    document.getElementById('noteInput').value = state.note || '';
+    document.getElementById('sleepInput').value = state.sleepMin || 5;
+    document.getElementById('splashToggle').checked = state.splash !== false;
+  }
+
+  function applyTheme(name) { state.theme = name; state.customWp = null; applyVisualState(); scheduleSave(); }
+  function setContour(c) { state.contour = c; applyVisualState(); scheduleSave(); }
+  function updateDim(v) { state.dim = Number(v); setVar('--bg-dim', state.dim / 100); scheduleSave(); }
+  function updateWidth(v) { state.width = Number(v); setVar('--contour-width', `${state.width}px`); scheduleSave(); }
+  function updateSpeed(v) { state.speed = Number(v); setVar('--contour-speed', `${state.speed}s`); scheduleSave(); }
+  function updateSleep(v) {
+    state.sleepMin = Math.max(1, Math.min(240, Number(v) || 5));
+    send({ cmd: 'set_sleep_minutes', minutes: state.sleepMin });
+    scheduleSave();
+  }
+
+  function toggleMode() {
+    state.mode = state.mode === 'game' ? 'normal' : 'game';
+    state.contour = state.mode === 'game' ? 'flow' : 'none';
+    applyVisualState();
+    scheduleSave();
+  }
+
+  function loadWallpaper(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 1920 / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      state.customWp = canvas.toDataURL('image/jpeg', 0.82);
+      URL.revokeObjectURL(objUrl);
+      applyVisualState();
+      scheduleSave();
+    };
+    img.src = objUrl;
+  }
+
+  function toggleDrawer(id) {
+    const el = document.getElementById(id);
+    const willOpen = !el.classList.contains('open');
+    closeDrawers();
+    if (willOpen) { el.classList.add('open'); send({ cmd: 'set_overlay_open', open: true }); }
+  }
+  function closeDrawers() {
+    document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open'));
+    send({ cmd: 'set_overlay_open', open: false });
+  }
+
+  function renderSidebar() {
+    const sb = document.getElementById('sidebar');
+    const frag = document.createDocumentFragment();
+    state.pins.forEach((p, idx) => {
+      const el = document.createElement('div');
+      el.className = 'pin-btn contoured';
+      el.title = `${p.url} (ПКМ — удалить)`;
+      el.textContent = p.label;
+      el.onclick = () => send({ cmd: 'navigate', url: p.url });
+      el.oncontextmenu = (e) => {
+        e.preventDefault();
+        state.pins.splice(idx, 1);
+        scheduleSave();
+        renderSidebar();
+      };
+      frag.appendChild(el);
+    });
+    const add = document.createElement('div');
+    add.className = 'pin-btn contoured';
+    add.textContent = '+';
+    add.title = 'Закрепить сайт';
+    add.onclick = () => {
+      const url = prompt('Введите адрес сайта:', 'https://');
+      if (!url) return;
+      state.pins.push({ label: url.replace(/^https?:\/\//, '').slice(0, 2).toUpperCase(), url });
+      scheduleSave();
+      renderSidebar();
+    };
+    frag.appendChild(add);
+    sb.replaceChildren(frag);
+  }
+
+  function renderQuickLinks() {
+    const box = document.getElementById('quickLinks');
+    const frag = document.createDocumentFragment();
+    [
+      { name: 'YouTube', url: 'https://youtube.com' },
+      { name: 'GitHub', url: 'https://github.com' },
+      { name: 'Rust', url: 'https://rust-lang.org' },
+      { name: 'DDG', url: 'https://duckduckgo.com' },
+    ].forEach(l => {
+      const d = document.createElement('div');
+      d.className = 'tile contoured';
+      d.textContent = l.name;
+      d.onclick = () => send({ cmd: 'navigate', url: l.url });
+      frag.appendChild(d);
+    });
+    box.replaceChildren(frag);
+  }
+
+  function renderWidget(force = false) {
+    if (isBrowsing && !force) return;
+    const box = document.getElementById('widgetBox');
+    const now = new Date();
+    const hhmm = now.toTimeString().slice(0, 5);
+    const key = `${state.widget}|${hhmm}|${timerSec}|${!!timerId}|${state.note}|${now.getDay()}`;
+    if (!force && key === lastWidgetKey) return;
+    lastWidgetKey = key;
+
+    if (state.widget === 'clock') {
+      box.innerHTML = `<div class="widget-time">${hhmm}</div><div style="font-size:12px;opacity:.75">${now.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</div>`;
+    } else if (state.widget === 'world') {
+      const tokyo = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Tokyo' })).toTimeString().slice(0, 5);
+      box.innerHTML = `<div class="widget-time">${hhmm}</div><div style="font-size:12px;opacity:.8">Токио: ${tokyo}</div>`;
+    } else if (state.widget === 'timer') {
+      const m = String(Math.floor(timerSec / 60)).padStart(2, '0');
+      const s = String(timerSec % 60).padStart(2, '0');
+      box.innerHTML = `<div class="widget-time">${m}:${s}</div><div style="display:flex;gap:6px;margin-top:6px;"><button class="btn" onclick="toggleTimer()">${timerId ? 'Пауза' : 'Старт'}</button><button class="btn" onclick="resetTimer()">Сброс</button></div>`;
+    } else if (state.widget === 'week') {
+      const days = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+      const cur = (now.getDay() + 6) % 7;
+      box.innerHTML = `<div class="week-strip">${days.map((d,i)=>`<div class="week-day ${i===cur?'today':''}">${d}</div>`).join('')}</div>`;
+    } else if (state.widget === 'note') {
+      box.innerHTML = '<div style="font-size:11px;opacity:.6">ЗАМЕТКА</div>';
+      const body = document.createElement('div');
+      body.style.cssText = 'margin-top:4px;font-size:14px;word-break:break-word;';
+      body.textContent = `📝 ${state.note || 'Пусто'}`;
+      box.appendChild(body);
+    }
+  }
+
+  function toggleTimer() {
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    else { timerId = setInterval(() => { if (timerSec > 0) timerSec--; renderWidget(true); }, 1000); }
+    renderWidget(true);
+  }
+  function resetTimer() { clearInterval(timerId); timerId = null; timerSec = 25 * 60; renderWidget(true); }
+
+  function playSplash() {
+    const h = new Date().getHours();
+    document.getElementById('splashGreeting').textContent = h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+    const sp = document.getElementById('splash');
+    sp.style.display = 'grid';
+    sp.style.opacity = '1';
+    setTimeout(() => { sp.style.opacity = '0'; setTimeout(() => { sp.style.display = 'none'; }, 500); }, 1000);
+  }
+
+  function navigateFromHome() { const v = document.getElementById('homeSearch').value; if (v) send({ cmd: 'navigate', url: v }); }
+  function toggleWhitelist() { if (activeHost) send({ cmd: 'toggle_whitelist', host: activeHost }); }
+
+  window.__kleverSync = (data) => {
+    if (data.settings && !initialized) {
+      state = { ...state, ...data.settings };
+      if (state.sleepMin) send({ cmd: 'set_sleep_minutes', minutes: state.sleepMin });
+    }
+    if (!initialized) {
+      initialized = true;
+      applyVisualState();
+      renderSidebar();
+      renderQuickLinks();
+      renderWidget(true);
+      if (state.splash) playSplash();
+    }
+
+    isBrowsing = data.activeUrl !== 'klever://newtab';
+    document.body.classList.toggle('browsing', isBrowsing);
+    document.getElementById('sidebar').classList.toggle('hidden', !data.sidebarVisible);
+
+    const tabsKey = JSON.stringify(data.tabs);
+    if (tabsKey !== lastTabsKey) {
+      lastTabsKey = tabsKey;
+      const frag = document.createDocumentFragment();
+      data.tabs.forEach(t => {
+        const el = document.createElement('div');
+        el.className = `tab contoured ${t.active ? 'active' : ''} ${t.sleeping ? 'sleeping' : ''}`;
+        el.textContent = (t.sleeping ? '💤 ' : '') + t.title;
+        el.title = 'Двойной клик — закрыть вкладку';
+        el.onclick = () => send({ cmd: 'switch_tab', id: t.id });
+        el.ondblclick = () => send({ cmd: 'close_tab', id: t.id });
+        frag.appendChild(el);
+      });
+      const plus = document.createElement('button');
+      plus.className = 'btn contoured';
+      plus.textContent = '+';
+      plus.onclick = () => send({ cmd: 'new_tab', url: null });
+      frag.appendChild(plus);
+      document.getElementById('tabsRow').replaceChildren(frag);
+    }
+
+    const urlInput = document.getElementById('urlInput');
+    if (document.activeElement !== urlInput) {
+      urlInput.value = isBrowsing ? data.activeUrl : '';
+    }
+    document.getElementById('adblockToggle').checked = data.adblockEnabled;
+    activeHost = data.activeHost;
+    document.getElementById('adblockStats').textContent =
+      `Активных правил доменов: ${data.rulesCount} • Текущий хост: ${activeHost || 'стартовая'}`;
+    document.getElementById('whitelistBtn').textContent =
+      data.hostWhitelisted ? 'Убрать сайт из исключений' : 'Добавить сайт в исключения';
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    document.body.classList.toggle('window-hidden', document.hidden);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && e.code === 'KeyT') { e.preventDefault(); send({ cmd: 'reopen_closed_tab' }); }
+    if (e.ctrlKey && e.shiftKey && e.code === 'KeyG') { e.preventDefault(); toggleMode(); }
+  });
+  document.getElementById('urlInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') send({ cmd: 'navigate', url: e.target.value });
+  });
+  document.getElementById('homeSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') navigateFromHome();
+  });
+
+  setInterval(() => renderWidget(false), 1000);
+  send({ cmd: 'shell_ready' });
+</script>
+</body>
+</html>
