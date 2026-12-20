@@ -117,12 +117,12 @@ fn spawn_tab_webview(
     let nav_adblock = adblock.clone();
     let popup_adblock = adblock.clone();
 
-    WebViewBuilder::new_with_web_context(web_context)
+    WebViewBuilder::with_web_context(web_context)
         .with_bounds(rect)
         .with_url(url)
         .with_initialization_script(&adblock_js)
-        .with_navigation_handler(move |target| !nav_adblock.is_blocked_url(&target))
-        .with_new_window_req_handler(move |target| {
+        .with_navigation_handler(move |target: String| !nav_adblock.is_blocked_url(&target))
+        .with_new_window_req_handler(move |target: String| {
             if (target.starts_with("http://") || target.starts_with("https://"))
                 && !popup_adblock.is_blocked_url(&target)
             {
@@ -326,7 +326,7 @@ fn main() -> wry::Result<()> {
     let mut web_context = WebContext::new(Some(data_dir.join("profile")));
 
     let ipc_proxy = proxy.clone();
-    let shell_webview = WebViewBuilder::new_with_web_context(&mut web_context)
+    let shell_webview = WebViewBuilder::with_web_context(&mut web_context)
         .with_html(include_str!("ui/index.html"))
         .with_devtools(true)
         .with_ipc_handler(move |req| {
